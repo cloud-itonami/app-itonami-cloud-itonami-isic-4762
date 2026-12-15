@@ -1,0 +1,116 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isic-4762
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.musicvideorecordingsretailops.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isic-4762")
+  (:iri-base "https://itonami.cloud/ns/music-video-recordings-retail-ops#")
+
+  (class :music-video-recordings-retail-ops/RetailTransaction
+    (:extends [:kotoba/Resource])
+    (:implements [:music-video-recordings-retail-ops/DomainGovernedArtifact])
+    (:primary-key :music-video-recordings-retail-ops/entityId)
+    (:required [:music-video-recordings-retail-ops/entityId :music-video-recordings-retail-ops/transactionType :music-video-recordings-retail-ops/totalAmount :music-video-recordings-retail-ops/currencyCode :music-video-recordings-retail-ops/occurredAt :music-video-recordings-retail-ops/isReturn])
+    (:invariant "Every transaction must reference exactly one InventoryItem and one FloorStaffMember; totalAmount must be non-negative.")
+    (:meaning "Immutable append-only ledger of all sales and return transactions"))
+
+  (class :music-video-recordings-retail-ops/InventoryItem
+    (:extends [:kotoba/Resource])
+    (:implements [:music-video-recordings-retail-ops/DomainGovernedArtifact])
+    (:primary-key :music-video-recordings-retail-ops/entityId)
+    (:required [:music-video-recordings-retail-ops/entityId :music-video-recordings-retail-ops/skuCode :music-video-recordings-retail-ops/format :music-video-recordings-retail-ops/quantityOnHand :music-video-recordings-retail-ops/unitPrice :music-video-recordings-retail-ops/lastRestockedAt])
+    (:invariant "A SupplyOrder must be linked to at least one registered LabelDistributor; quantityOnHand must never be negative.")
+    (:meaning "Coordination layer between SupplyOrders and InventoryItems via LabelDistributor"))
+
+  (class :music-video-recordings-retail-ops/FloorStaffMember
+    (:extends [:kotoba/Resource])
+    (:implements [:music-video-recordings-retail-ops/DomainGovernedArtifact])
+    (:primary-key :music-video-recordings-retail-ops/entityId)
+    (:required [:music-video-recordings-retail-ops/entityId :music-video-recordings-retail-ops/displayName :music-video-recordings-retail-ops/roleCode :music-video-recordings-retail-ops/isActive :music-video-recordings-retail-ops/hiredAt])
+    (:invariant "Concerns with severity 'critical' must be resolved within 24 hours; unresolved concerns block further sales of the affected InventoryItem.")
+    (:meaning "Governor-side policy for escalating and resolving inventory concerns"))
+
+  (class :music-video-recordings-retail-ops/SupplyOrder
+    (:extends [:kotoba/Resource])
+    (:implements [:music-video-recordings-retail-ops/DomainGovernedArtifact])
+    (:primary-key :music-video-recordings-retail-ops/entityId)
+    (:required [:music-video-recordings-retail-ops/entityId :music-video-recordings-retail-ops/orderNumber :music-video-recordings-retail-ops/status :music-video-recordings-retail-ops/totalCost :music-video-recordings-retail-ops/placedAt :music-video-recordings-retail-ops/isReceived])
+    (:invariant "Each RetailTransaction must be associated with exactly one active FloorStaffMember at the time of recording.")
+    (:meaning "Shift and role management for retail floor personnel"))
+
+  (class :music-video-recordings-retail-ops/InventoryConcern
+    (:extends [:kotoba/Resource])
+    (:implements [:music-video-recordings-retail-ops/DomainGovernedArtifact])
+    (:primary-key :music-video-recordings-retail-ops/entityId)
+    (:required [:music-video-recordings-retail-ops/entityId :music-video-recordings-retail-ops/concernType :music-video-recordings-retail-ops/severity :music-video-recordings-retail-ops/reportedAt :music-video-recordings-retail-ops/isResolved])
+    (:invariant "Only LabelDistributor entities with isRegistered=true may receive SupplyOrders.")
+    (:meaning "Registry and verification of label/distributor entities in the supply network"))
+
+  (class :music-video-recordings-retail-ops/LabelDistributor
+    (:extends [:kotoba/Resource])
+    (:implements [:music-video-recordings-retail-ops/DomainGovernedArtifact])
+    (:primary-key :music-video-recordings-retail-ops/entityId)
+    (:required [:music-video-recordings-retail-ops/entityId :music-video-recordings-retail-ops/legalName :music-video-recordings-retail-ops/countryCode :music-video-recordings-retail-ops/isRegistered :music-video-recordings-retail-ops/registeredAt])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "A registered record label or distribution partner that supplies recordings to the store."))
+
+  (relation :music-video-recordings-retail-ops/transactionForItem
+    (:from :music-video-recordings-retail-ops/RetailTransaction)
+    (:to :music-video-recordings-retail-ops/InventoryItem)
+    (:foreign-key :music-video-recordings-retail-ops/entityId))
+
+  (relation :music-video-recordings-retail-ops/staffAssignedToTransaction
+    (:from :music-video-recordings-retail-ops/FloorStaffMember)
+    (:to :music-video-recordings-retail-ops/RetailTransaction)
+    (:foreign-key :music-video-recordings-retail-ops/entityId))
+
+  (relation :music-video-recordings-retail-ops/supplyOrderFromDistributor
+    (:from :music-video-recordings-retail-ops/SupplyOrder)
+    (:to :music-video-recordings-retail-ops/LabelDistributor)
+    (:foreign-key :music-video-recordings-retail-ops/entityId))
+
+  (relation :music-video-recordings-retail-ops/concernRaisedOnItem
+    (:from :music-video-recordings-retail-ops/InventoryConcern)
+    (:to :music-video-recordings-retail-ops/InventoryItem)
+    (:foreign-key :music-video-recordings-retail-ops/entityId))
+
+  (relation :music-video-recordings-retail-ops/supplyOrderCoversItem
+    (:from :music-video-recordings-retail-ops/SupplyOrder)
+    (:to :music-video-recordings-retail-ops/InventoryItem)
+    (:foreign-key :music-video-recordings-retail-ops/entityId))
+
+  (action :music-video-recordings-retail-ops/log-retail-transaction
+    (:target :music-video-recordings-retail-ops/RetailTransaction)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Record a new sale or return transaction at the storefront, linking it to the relevant inventory item and floor staff member."))
+
+  (action :music-video-recordings-retail-ops/flag-inventory-concern
+    (:target :music-video-recordings-retail-ops/InventoryConcern)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Raise a concern about an inventory item (counterfeit, bootleg, piracy, or mis-shipment) and assign severity."))
+
+  (action :music-video-recordings-retail-ops/place-supply-order
+    (:target :music-video-recordings-retail-ops/SupplyOrder)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Create a new purchase order with a registered label or distributor to replenish stock for specific inventory items."))
+
+  (action :music-video-recordings-retail-ops/resolve-inventory-concern
+    (:target :music-video-recordings-retail-ops/InventoryConcern)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Mark an open inventory concern as resolved after investigation and corrective action."))
+
+  (action :music-video-recordings-retail-ops/update-staff-schedule
+    (:target :music-video-recordings-retail-ops/FloorStaffMember)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Update the active status or role assignment of a floor staff member for upcoming shifts."))
+
+)
